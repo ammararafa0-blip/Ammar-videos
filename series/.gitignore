@@ -1,0 +1,5 @@
+build/
+models/
+voice/
+out/
+__pycache__/
