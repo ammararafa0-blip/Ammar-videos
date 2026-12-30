@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """python make.py episodes/01-....json [--stills] [--voice-only]
 لو حطيت تسجيلاتك في voice/<اسم الحلقة>/01.wav, 02.wav ... هتتستخدم بدل الصوت الصناعي."""
-import json,sys,re,os,subprocess as sp,pathlib,numpy as np,soundfile as sf
+import json,sys,time,re,os,subprocess as sp,pathlib,numpy as np,soundfile as sf
 R=pathlib.Path(__file__).resolve().parent;SR=48000
 ep=pathlib.Path(sys.argv[1]).resolve();E=json.loads(ep.read_text());B=R/'build'/ep.stem;B.mkdir(parents=True,exist_ok=True)
 def load(f):
@@ -15,6 +15,18 @@ def speak(text,out):
     global _tts
     key=out.with_suffix('.txt');sig=f"{E.get('voice',7)}|{E.get('speed',1.15)}|{text}"
     if out.exists() and key.exists() and key.read_text()==sig: return
+    if isinstance(E.get('voice'),str):  # صوت Microsoft: بيبعت نص say للخدمة على النت
+        mp=out.with_suffix('.mp3');r=E.get('speed',1.15)
+        import asyncio,ssl,edge_tts,edge_tts.communicate as ec
+        ec.SSL_CTX=ssl.create_default_context(cafile=os.environ.get('SSL_CERT_FILE'))
+        go=lambda:edge_tts.Communicate(text,E['voice'],rate=f'{round((r-1)*100):+d}%',proxy=os.environ.get('HTTPS_PROXY')).save(str(mp))
+        async def run(): await asyncio.wait_for(go(),40)
+        for n in range(4):
+            try: asyncio.run(run());break
+            except Exception as e:
+                if n==3: raise SystemExit(f'خدمة الصوت مش بترد: {type(e).__name__}. جرب بعدين أو حط "voice": 7')
+                time.sleep(4*(n+1))
+        sp.run(['ffmpeg','-v','error','-y','-i',str(mp),str(out)],check=True);mp.unlink();key.write_text(sig);return
     import sherpa_onnx as s
     if _tts is None:
         d=os.environ.get('SUPERTONIC_DIR',str(R/'models/supertonic'))+'/'
